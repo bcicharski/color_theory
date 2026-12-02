@@ -41,9 +41,10 @@ Reguły odtwarzają paletę referencyjną co do bitu:
   70% × 0,382 = 26,7% ≈ 27% → `#004541`. Z jasności komplementarnego
   (81% × 0,382 = 31%) wyszłoby `#004F4B`. Kontrast dziedziczy też nasycenie
   podstawowego (100%), a nie komplementarnego (38%).
-- **Jasność akcentu = 95% jest stałą, nie wynika z żadnej z reguł.** Kolor
-  podstawowy ma 70%, akcent 95% — sam obrót odcienia tego nie tłumaczy.
-  Wartość siedzi w stałej `ACCENT_VALUE` i czeka na regułę.
+- **Jasność akcentu = 95% jest stałą — i tak zostaje (decyzja).** Nie wynika
+  z żadnej z reguł: kolor podstawowy ma 70%, akcent 95%, a sam obrót odcienia
+  jasności nie zmienia. Akcent ma po prostu stały poziom jasności, niezależny
+  od koloru wejściowego. Wartość w stałej `ACCENT_VALUE` w `color.js`.
 
 ## Uruchomienie
 
@@ -63,6 +64,5 @@ python -m http.server 8731
 
 ## Dalej
 
-- Reguła na jasność akcentu zamiast stałej 95%.
 - Dopracowanie wyglądu.
 - Kontrast WCAG dla par kolorów, eksport palety (CSS variables, JSON).

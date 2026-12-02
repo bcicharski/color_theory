@@ -24,7 +24,10 @@
   const SATURATION_FACTOR = 1 - 0.618;
   /** Brightness of the complementary colour, in percent. */
   const COMPLEMENTARY_VALUE = 81;
-  /** Brightness of the accent colour, in percent. */
+  /**
+   * Brightness of the accent colour, in percent. A fixed level by design:
+   * the accent sits at the same brightness whatever the base colour is.
+   */
   const ACCENT_VALUE = 95;
   /** Contrast takes the base brightness times this. */
   const CONTRAST_FACTOR = 0.382;
