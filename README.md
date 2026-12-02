@@ -52,7 +52,8 @@ Wpisany kolor może być dowolną z czterech ról — reszta palety liczy się w
 wstecz. Kod HEX można wpisać z `#` albo bez, w trzech lub sześciu znakach.
 
 Akcent i komplementarny mają **stałą jasność** (95% i 81%), więc nie niosą
-jasności koloru podstawowego — trzeba ją podać w polu obok (domyślnie 70%).
+jasności koloru podstawowego — trzeba ją podać w polu obok. Pole startuje puste
+z podpowiedzią `70`; puste znaczy 70% (`DEFAULT_BASE_VALUE`).
 Kontrast niesie ją w całości: jasność podstawowego = jasność kontrastu ÷ 0,382.
 
 Zaokrąglanie do pełnych procent sprawia, że droga powrotna bywa przybliżona

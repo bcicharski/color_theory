@@ -76,7 +76,9 @@
     if (meta.assumedBaseValue) {
       hintEl.textContent =
         'Jasności podstawowego nie da się odczytać z tego koloru — ma stałą jasność. ' +
-        'Liczę z wartości podanej obok.';
+        'Liczę z wartości podanej obok, puste pole znaczy ' +
+        C.DEFAULT_BASE_VALUE +
+        '%.';
       hintEl.hidden = false;
     } else if (meta.reversed) {
       hintEl.textContent =
