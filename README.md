@@ -46,6 +46,19 @@ Reguły odtwarzają paletę referencyjną co do bitu:
   jasności nie zmienia. Akcent ma po prostu stały poziom jasności, niezależny
   od koloru wejściowego. Wartość w stałej `ACCENT_VALUE` w `color.js`.
 
+## Liczenie w drugą stronę
+
+Wpisany kolor może być dowolną z czterech ról — reszta palety liczy się wtedy
+wstecz. Kod HEX można wpisać z `#` albo bez, w trzech lub sześciu znakach.
+
+Akcent i komplementarny mają **stałą jasność** (95% i 81%), więc nie niosą
+jasności koloru podstawowego — trzeba ją podać w polu obok (domyślnie 70%).
+Kontrast niesie ją w całości: jasność podstawowego = jasność kontrastu ÷ 0,382.
+
+Zaokrąglanie do pełnych procent sprawia, że droga powrotna bywa przybliżona
+o pojedynczy poziom. Z kontrastu wybierana jest najniższa jasność podstawowego
+zgodna z wejściem — dzięki temu `#004541` wraca na `#004541`, a nie obok.
+
 ## Uruchomienie
 
 Otwórz `index.html` w przeglądarce. Jeśli przeglądarka blokuje wczytanie plików
@@ -59,8 +72,10 @@ python -m http.server 8731
 
 - `color.js` — cała matematyka kolorów (HEX ↔ RGB ↔ HSB, `buildPalette`) oraz
   stałe reguł. Działa w przeglądarce (`window.ColorTheory`) i w Node (`require`).
-- `app.js` — obsługa interfejsu.
-- `index.html`, `style.css` — strona. Wygląd roboczy, do dopracowania później.
+- `app.js` — obsługa interfejsu: wybór roli wpisanego koloru, karty, schowek.
+- `index.html`, `style.css` — strona: poziome karty, każda w swoim kolorze,
+  napisy w kolorze pary (podstawowy ↔ akcent, komplementarny ↔ kontrast).
+  Wygląd roboczy, do dopracowania później.
 
 ## Dalej
 

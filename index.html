@@ -8,52 +8,56 @@
   </head>
   <body>
     <main class="app">
-      <header class="head">
-        <h1>Generator palety</h1>
-        <p class="sub">
-          Podaj kolor podstawowy w zapisie szesnastkowym. Obliczenia w przestrzeni
-          HSB: akcent to odcień obrócony o 137,5° przeciwnie do ruchu wskazówek
-          zegara przy jasności 95%, komplementarny to nasycenie ×0,382 przy
-          jasności 81%, kontrast to odcień i nasycenie podstawowego przy jasności
-          ×0,382.
-        </p>
-      </header>
-
       <form class="controls" id="form" autocomplete="off">
         <label class="field">
-          <span>Kolor podstawowy</span>
+          <span>Kod koloru</span>
           <input
             type="text"
             id="hexInput"
             name="hex"
-            value="#3b82f6"
+            value="00B2A9"
             spellcheck="false"
-            placeholder="#3b82f6"
+            placeholder="00B2A9"
             aria-describedby="hexError"
           />
         </label>
+
+        <label class="field">
+          <span>To jest kolor</span>
+          <select id="roleSelect">
+            <option value="base" selected>podstawowy</option>
+            <option value="accent">akcent</option>
+            <option value="complementary">komplementarny</option>
+            <option value="contrast">kontrast</option>
+          </select>
+        </label>
+
         <label class="field field--picker">
           <span>Próbnik</span>
-          <input type="color" id="colorPicker" value="#3b82f6" />
+          <input type="color" id="colorPicker" value="#00b2a9" />
         </label>
+
+        <label class="field field--value" id="baseValueField" hidden>
+          <span>Jasność podstawowego</span>
+          <input type="number" id="baseValue" value="70" min="0" max="100" step="0.1" />
+        </label>
+
+        <p class="hint" id="hint" role="status" hidden></p>
         <p class="error" id="hexError" role="status" hidden>Niepoprawny kod HEX.</p>
       </form>
 
       <section class="palette" id="palette" aria-live="polite"></section>
-
-      <footer class="foot">
-        <p>Kliknij kafelek, aby skopiować kod HEX.</p>
-      </footer>
     </main>
 
     <template id="swatchTemplate">
       <article class="swatch" tabindex="0" role="button">
-        <div class="swatch__fill"></div>
-        <div class="swatch__meta">
+        <div class="swatch__left">
           <h2 class="swatch__label"></h2>
+          <p class="swatch__note"></p>
+        </div>
+        <div class="swatch__right">
           <p class="swatch__hex"></p>
           <p class="swatch__hsl"></p>
-          <p class="swatch__note"></p>
         </div>
       </article>
     </template>

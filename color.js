@@ -11,6 +11,11 @@
  *
  * Saturation and brightness are rounded to whole percents before the colour is
  * converted back to RGB, the way design tools display HSB.
+ *
+ * The palette can also be built backwards, from any of the three derived
+ * colours. Accent and complementary both sit at a fixed brightness, so the
+ * brightness of the base colour cannot be recovered from them - it has to be
+ * supplied (options.baseValue, default DEFAULT_BASE_VALUE).
  */
 (function (root, factory) {
   const api = factory();
@@ -31,13 +36,35 @@
   const ACCENT_VALUE = 95;
   /** Contrast takes the base brightness times this. */
   const CONTRAST_FACTOR = 0.382;
+  /** Fallback brightness of the base colour when it cannot be recovered. */
+  const DEFAULT_BASE_VALUE = 70;
+
+  const ROLES = ['base', 'accent', 'complementary', 'contrast'];
+
+  const LABELS = {
+    base: 'Podstawowy',
+    accent: 'Akcent',
+    complementary: 'Komplementarny',
+    contrast: 'Kontrast',
+  };
+
+  /** Which colour writes on which: text on a card uses its partner's colour. */
+  const TEXT_PAIR = {
+    base: 'accent',
+    accent: 'base',
+    complementary: 'contrast',
+    contrast: 'complementary',
+  };
+
+  /** Roles that cannot carry the base brightness back. */
+  const NEEDS_BASE_VALUE = { accent: true, complementary: true };
 
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const roundPercent = (value) => Math.round(clamp(value, 0, 100));
 
   function normalizeHex(input) {
     if (typeof input !== 'string') return null;
-    let hex = input.trim().replace(/^#/, '');
+    let hex = input.trim().replace(/^#+/, '');
     if (/^[0-9a-f]{3}$/i.test(hex)) {
       hex = hex
         .split('')
@@ -114,24 +141,86 @@
     return rgbToHex(hsvToRgb(hsv));
   }
 
+  function normalizeHue(h) {
+    return ((h % 360) + 360) % 360;
+  }
+
   function rotateHue(hsv, degrees) {
-    return { ...hsv, h: (((hsv.h + degrees) % 360) + 360) % 360 };
+    return { ...hsv, h: normalizeHue(hsv.h + degrees) };
   }
 
   /** Snap saturation and brightness to whole percents, leave hue alone. */
   function snap(hsv) {
-    return { h: hsv.h, s: roundPercent(hsv.s), v: roundPercent(hsv.v) };
+    return { h: normalizeHue(hsv.h), s: roundPercent(hsv.s), v: roundPercent(hsv.v) };
   }
 
   /**
-   * Build the four-colour palette from a base hex value.
-   * @returns {null | {base, accent, complementary, contrast}} each entry {hex, hsv, role, label, note}
+   * Brightness of the base colour that yields this contrast brightness.
+   * Rounding to whole percents makes several values fit; take the lowest,
+   * so the way back from the reference contrast lands on the reference base.
    */
-  function buildPalette(hexInput) {
-    const baseHex = normalizeHex(hexInput);
-    if (!baseHex) return null;
+  function baseValueFromContrast(contrastValue) {
+    const target = roundPercent(contrastValue);
+    for (let v = 0; v <= 100; v++) {
+      if (roundPercent(v * CONTRAST_FACTOR) === target) return v;
+    }
+    return clamp(contrastValue / CONTRAST_FACTOR, 0, 100);
+  }
 
-    const base = hexToHsv(baseHex);
+  /** Walk a derived colour back to the base colour it would have come from. */
+  function baseFromRole(hsv, role, baseValue) {
+    switch (role) {
+      case 'accent':
+        return {
+          h: normalizeHue(hsv.h - HUE_DIRECTION * HUE_STEP),
+          s: hsv.s,
+          v: baseValue,
+        };
+      case 'complementary':
+        return {
+          h: hsv.h,
+          s: clamp(hsv.s / SATURATION_FACTOR, 0, 100),
+          v: baseValue,
+        };
+      case 'contrast':
+        return {
+          h: hsv.h,
+          s: hsv.s,
+          v: baseValueFromContrast(hsv.v),
+        };
+      default:
+        return hsv;
+    }
+  }
+
+  /**
+   * Build the four-colour palette.
+   *
+   * @param {string} hexInput colour typed in, with or without a leading '#'
+   * @param {{role?: string, baseValue?: number}} [options]
+   *        role: which slot the typed colour fills (default 'base');
+   *        baseValue: brightness of the base colour, used when the typed
+   *        colour cannot carry it (accent, complementary).
+   * @returns {null | object} entries keyed by role, each {role, label, note,
+   *          hex, hsv, textRole, isInput}, plus meta under `meta`.
+   */
+  function buildPalette(hexInput, options) {
+    const opts = options || {};
+    const role = ROLES.indexOf(opts.role) === -1 ? 'base' : opts.role;
+    const baseValue =
+      typeof opts.baseValue === 'number' && isFinite(opts.baseValue)
+        ? clamp(opts.baseValue, 0, 100)
+        : DEFAULT_BASE_VALUE;
+
+    const inputHex = normalizeHex(hexInput);
+    if (!inputHex) return null;
+
+    const inputHsv = hexToHsv(inputHex);
+    const base = baseFromRole(inputHsv, role, baseValue);
+    const baseHex =
+      role === 'base'
+        ? inputHex
+        : hsvToHex({ h: base.h, s: roundPercent(base.s), v: base.v });
 
     const accent = snap({
       h: base.h + HUE_DIRECTION * HUE_STEP,
@@ -151,19 +240,20 @@
       v: base.v * CONTRAST_FACTOR,
     });
 
-    const entry = (role, label, hsv, note, hex) => ({
-      role,
-      label,
+    const entry = (entryRole, hsv, note, hex) => ({
+      role: entryRole,
+      label: LABELS[entryRole],
       note,
       hsv,
       hex: hex || hsvToHex(hsv),
+      textRole: TEXT_PAIR[entryRole],
+      isInput: entryRole === role,
     });
 
-    return {
-      base: entry('base', 'Podstawowy', snap(base), 'kolor wejściowy', baseHex),
+    const palette = {
+      base: entry('base', snap(base), 'kolor podstawowy', baseHex),
       accent: entry(
         'accent',
-        'Akcent',
         accent,
         'odcień −137,5° (przeciwnie do ruchu wskazówek zegara), jasność ' +
           ACCENT_VALUE +
@@ -171,24 +261,34 @@
       ),
       complementary: entry(
         'complementary',
-        'Komplementarny',
         complementary,
         'nasycenie ×0,382 (−61,8%), jasność ' + COMPLEMENTARY_VALUE + '%'
       ),
       contrast: entry(
         'contrast',
-        'Kontrast',
         contrast,
         'odcień i nasycenie podstawowego, jasność ×0,382'
       ),
     };
+
+    palette.meta = {
+      inputRole: role,
+      inputHex,
+      baseValue,
+      /** Brightness of the base colour had to be assumed, not recovered. */
+      assumedBaseValue: Boolean(NEEDS_BASE_VALUE[role]),
+      /** Rounding makes the way back approximate by up to a percent. */
+      reversed: role !== 'base',
+    };
+
+    return palette;
   }
 
   function formatHsv({ h, s, v }) {
     return 'HSB(' + Math.round(h) + '°, ' + Math.round(s) + '%, ' + Math.round(v) + '%)';
   }
 
-  /** Perceived luminance, used only to pick readable label text over a swatch. */
+  /** Perceived luminance, used only where a readable fallback is needed. */
   function isLight(hex) {
     const { r, g, b } = hexToRgb(hex);
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
@@ -201,6 +301,11 @@
     COMPLEMENTARY_VALUE,
     ACCENT_VALUE,
     CONTRAST_FACTOR,
+    DEFAULT_BASE_VALUE,
+    ROLES,
+    LABELS,
+    TEXT_PAIR,
+    NEEDS_BASE_VALUE,
     normalizeHex,
     hexToRgb,
     rgbToHex,
@@ -209,6 +314,7 @@
     hexToHsv,
     hsvToHex,
     rotateHue,
+    baseFromRole,
     buildPalette,
     formatHsv,
     isLight,
