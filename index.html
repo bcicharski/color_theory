@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Generator palety — kolor akcentu, komplementarny, kontrast</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="head">
+        <h1>Generator palety</h1>
+        <p class="sub">
+          Podaj kolor podstawowy w zapisie szesnastkowym. Pozostałe trzy kolory liczone są
+          z reguł: akcent to odcień obrócony o 137,5° przeciwnie do ruchu wskazówek zegara,
+          komplementarny to nasycenie ×0,382 i jasność ×1,81, kontrast to jasność
+          komplementarnego ×0,382.
+        </p>
+      </header>
+
+      <form class="controls" id="form" autocomplete="off">
+        <label class="field">
+          <span>Kolor podstawowy</span>
+          <input
+            type="text"
+            id="hexInput"
+            name="hex"
+            value="#3b82f6"
+            spellcheck="false"
+            placeholder="#3b82f6"
+            aria-describedby="hexError"
+          />
+        </label>
+        <label class="field field--picker">
+          <span>Próbnik</span>
+          <input type="color" id="colorPicker" value="#3b82f6" />
+        </label>
+        <p class="error" id="hexError" role="status" hidden>Niepoprawny kod HEX.</p>
+      </form>
+
+      <section class="palette" id="palette" aria-live="polite"></section>
+
+      <footer class="foot">
+        <p>Kliknij kafelek, aby skopiować kod HEX.</p>
+      </footer>
+    </main>
+
+    <template id="swatchTemplate">
+      <article class="swatch" tabindex="0" role="button">
+        <div class="swatch__fill"></div>
+        <div class="swatch__meta">
+          <h2 class="swatch__label"></h2>
+          <p class="swatch__hex"></p>
+          <p class="swatch__hsl"></p>
+          <p class="swatch__note"></p>
+        </div>
+      </article>
+    </template>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="color.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
