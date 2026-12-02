@@ -5,30 +5,45 @@ według ustalonych reguł. MVP — bez buildu, bez zależności, czysty HTML/CSS
 
 ## Reguły
 
-| Kolor | Reguła |
-| --- | --- |
-| **Podstawowy** | kolor podany na wejściu (HEX, 3 lub 6 znaków) |
-| **Akcent** | odcień (hue) obrócony o **137,5°** przeciwnie do ruchu wskazówek zegara |
-| **Komplementarny** | z podstawowego: nasycenie **−61,8%**, jasność **+81%** |
-| **Kontrast** | z komplementarnego: jasność **×0,382** |
+Wszystko liczone w **HSB (= HSV)**, nie w HSL. To jest kluczowe — patrz niżej.
 
-Obliczenia w przestrzeni HSL.
+| Kolor | Odcień (H) | Nasycenie (S) | Jasność (B) |
+| --- | --- | --- | --- |
+| **Podstawowy** | wejście | wejście | wejście |
+| **Akcent** | −137,5° (przeciwnie do wskazówek zegara) | jak podstawowy | **95%** |
+| **Komplementarny** | jak podstawowy | **×0,382** (−61,8%) | **81%** |
+| **Kontrast** | jak podstawowy | jak podstawowy | jasność podstawowego **×0,382** |
 
-### Przyjęte założenia
+Nasycenie i jasność są zaokrąglane do pełnych procent przed konwersją na RGB —
+tak samo, jak pokazują je narzędzia graficzne.
 
-Reguły zostały doprecyzowane tak (do zmiany, jeśli chodziło o co innego):
+### Kolor referencyjny
 
-- **Zmiany procentowe są względne, nie punktowe.** `S × (1 − 0,618) = S × 0,382`
-  oraz `L × (1 + 0,81) = L × 1,81`. Dzięki temu trzymają się tej samej logiki co
-  późniejsze `×0,382` dla kontrastu.
-- **Wyniki są przycinane do zakresu HSL** (0–100%). Przy jaśniejszym kolorze
-  podstawowym (L > ~55%) komplementarny dobija do 100% i wychodzi biały — wtedy
-  kontrast liczony jest z przyciętej wartości (100 × 0,382 = 38,2%).
-- **Przeciwnie do ruchu wskazówek zegara = odejmowanie od kąta hue.** Kierunek
-  siedzi w jednej stałej `HUE_DIRECTION` w [`color.js`](color.js) — zmiana na `+1`
-  odwraca obrót.
-- Nazwa „komplementarny" jest tu nazwą roli z reguł, a nie klasycznym kolorem
-  dopełniającym (obrót o 180°).
+Reguły odtwarzają paletę referencyjną co do bitu:
+
+| Rola | Oczekiwane | Policzone | HSB |
+| --- | --- | --- | --- |
+| Podstawowy | `#00B2A9` | `#00B2A9` | 177°, 100%, 70% |
+| Akcent | `#F29F00` | `#F29F00` | 39°, 100%, 95% |
+| Komplementarny | `#80CFCB` | `#80CFCB` | 177°, 38%, 81% |
+| Kontrast | `#004541` | `#004541` | 177°, 100%, 27% |
+
+### Co wynikło z weryfikacji
+
+- **HSB, nie HSL.** W HSL nasycenie koloru komplementarnego wychodzi 45,1%,
+  w HSB dokładnie 38,2% = 100% × 0,382. Reguła pasuje tylko do HSB.
+- **Obrót odcienia potwierdzony.** 177,0° − 137,5° = 39,5°, dokładnie tyle ma
+  akcent. Przeciwnie do wskazówek zegara = odejmowanie. Kierunek siedzi
+  w stałej `HUE_DIRECTION`.
+- **Jasność komplementarnego to wartość docelowa 81%, nie wzrost o 81%.**
+  Wzrost względny (70% × 1,81 = 127%) wyszedłby poza zakres.
+- **Kontrast bierze jasność podstawowego, nie komplementarnego.**
+  70% × 0,382 = 26,7% ≈ 27% → `#004541`. Z jasności komplementarnego
+  (81% × 0,382 = 31%) wyszłoby `#004F4B`. Kontrast dziedziczy też nasycenie
+  podstawowego (100%), a nie komplementarnego (38%).
+- **Jasność akcentu = 95% jest stałą, nie wynika z żadnej z reguł.** Kolor
+  podstawowy ma 70%, akcent 95% — sam obrót odcienia tego nie tłumaczy.
+  Wartość siedzi w stałej `ACCENT_VALUE` i czeka na regułę.
 
 ## Uruchomienie
 
@@ -41,13 +56,13 @@ python -m http.server 8731
 
 ## Pliki
 
-- `color.js` — cała matematyka kolorów (HEX ↔ RGB ↔ HSL, `buildPalette`).
-  Działa w przeglądarce (`window.ColorTheory`) i w Node (`require`).
+- `color.js` — cała matematyka kolorów (HEX ↔ RGB ↔ HSB, `buildPalette`) oraz
+  stałe reguł. Działa w przeglądarce (`window.ColorTheory`) i w Node (`require`).
 - `app.js` — obsługa interfejsu.
 - `index.html`, `style.css` — strona. Wygląd roboczy, do dopracowania później.
 
 ## Dalej
 
+- Reguła na jasność akcentu zamiast stałej 95%.
 - Dopracowanie wyglądu.
-- Ewentualny przełącznik: procenty względne / punktowe.
 - Kontrast WCAG dla par kolorów, eksport palety (CSS variables, JSON).

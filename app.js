@@ -43,7 +43,7 @@
 
     node.querySelector('.swatch__label').textContent = color.label;
     node.querySelector('.swatch__hex').textContent = color.hex.toUpperCase();
-    node.querySelector('.swatch__hsl').textContent = C.formatHsl(color.hsl);
+    node.querySelector('.swatch__hsl').textContent = C.formatHsv(color.hsv);
     node.querySelector('.swatch__note').textContent = color.note;
 
     const onPick = () => copy(color.hex.toUpperCase());

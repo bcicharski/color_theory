@@ -1,208 +1,213 @@
+/* eslint-disable */
 /**
  * Color math for the palette generator.
  *
- * Rules (all derived from one base colour):
- *   accent        = base hue rotated 137.5 deg counter-clockwise on the colour wheel
- *   complementary = base with saturation reduced by 61.8% and lightness raised by 81%
- *   contrast      = complementary with lightness multiplied by 0.382
+ * Everything happens in HSB (= HSV), not HSL. That is what reproduces the
+ * reference palette bit for bit: #00B2A9 -> #F29F00 / #80CFCB / #004541.
  *
- * "Reduced by 61.8%" / "raised by 81%" are treated as relative changes:
- *   S * (1 - 0.618) = S * 0.382
- *   L * (1 + 0.81)  = L * 1.81
- * Values are clamped to the valid HSL range.
+ *   accent        = base hue rotated 137.5 deg counter-clockwise, brightness ACCENT_VALUE
+ *   complementary = base hue, saturation x0.382 (-61.8%), brightness COMPLEMENTARY_VALUE
+ *   contrast      = base hue and saturation, brightness x0.382
+ *
+ * Saturation and brightness are rounded to whole percents before the colour is
+ * converted back to RGB, the way design tools display HSB.
  */
-
-/* eslint-disable */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ColorTheory = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-const HUE_STEP = 137.5;
-const SATURATION_FACTOR = 1 - 0.618; // 0.382
-const LIGHTNESS_FACTOR = 1 + 0.81; // 1.81
-const CONTRAST_FACTOR = 0.382;
+  const HUE_STEP = 137.5;
+  /** Counter-clockwise on the wheel means subtracting from the hue angle. */
+  const HUE_DIRECTION = -1;
+  /** "Reduce saturation by 61.8%" -> S x (1 - 0.618). */
+  const SATURATION_FACTOR = 1 - 0.618;
+  /** Brightness of the complementary colour, in percent. */
+  const COMPLEMENTARY_VALUE = 81;
+  /** Brightness of the accent colour, in percent. */
+  const ACCENT_VALUE = 95;
+  /** Contrast takes the base brightness times this. */
+  const CONTRAST_FACTOR = 0.382;
 
-/** Counter-clockwise on the wheel means subtracting from the hue angle. */
-const HUE_DIRECTION = -1;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const roundPercent = (value) => Math.round(clamp(value, 0, 100));
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-function normalizeHex(input) {
-  if (typeof input !== 'string') return null;
-  let hex = input.trim().replace(/^#/, '');
-  if (/^[0-9a-f]{3}$/i.test(hex)) {
-    hex = hex
-      .split('')
-      .map((c) => c + c)
-      .join('');
-  }
-  if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
-  return '#' + hex.toLowerCase();
-}
-
-function hexToRgb(hex) {
-  const normalized = normalizeHex(hex);
-  if (!normalized) return null;
-  const int = parseInt(normalized.slice(1), 16);
-  return {
-    r: (int >> 16) & 255,
-    g: (int >> 8) & 255,
-    b: int & 255,
-  };
-}
-
-function rgbToHex({ r, g, b }) {
-  const toPart = (v) =>
-    Math.round(clamp(v, 0, 255))
-      .toString(16)
-      .padStart(2, '0');
-  return '#' + toPart(r) + toPart(g) + toPart(b);
-}
-
-/** @returns {{h: number, s: number, l: number}} h in [0,360), s and l in [0,100] */
-function rgbToHsl({ r, g, b }) {
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  const delta = max - min;
-  const l = (max + min) / 2;
-
-  let h = 0;
-  let s = 0;
-
-  if (delta !== 0) {
-    s = delta / (1 - Math.abs(2 * l - 1));
-    switch (max) {
-      case rn:
-        h = ((gn - bn) / delta) % 6;
-        break;
-      case gn:
-        h = (bn - rn) / delta + 2;
-        break;
-      default:
-        h = (rn - gn) / delta + 4;
+  function normalizeHex(input) {
+    if (typeof input !== 'string') return null;
+    let hex = input.trim().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(hex)) {
+      hex = hex
+        .split('')
+        .map((c) => c + c)
+        .join('');
     }
-    h *= 60;
-    if (h < 0) h += 360;
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
+    return '#' + hex.toLowerCase();
   }
 
-  return { h, s: s * 100, l: l * 100 };
-}
+  function hexToRgb(hex) {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return null;
+    const int = parseInt(normalized.slice(1), 16);
+    return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
+  }
 
-function hslToRgb({ h, s, l }) {
-  const hue = ((h % 360) + 360) % 360;
-  const sn = clamp(s, 0, 100) / 100;
-  const ln = clamp(l, 0, 100) / 100;
+  function rgbToHex({ r, g, b }) {
+    const toPart = (v) =>
+      Math.round(clamp(v, 0, 255))
+        .toString(16)
+        .padStart(2, '0');
+    return '#' + toPart(r) + toPart(g) + toPart(b);
+  }
 
-  const c = (1 - Math.abs(2 * ln - 1)) * sn;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = ln - c / 2;
+  /** @returns {{h: number, s: number, v: number}} h in [0,360), s and v in [0,100] */
+  function rgbToHsv({ r, g, b }) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
 
-  let rgb;
-  if (hue < 60) rgb = [c, x, 0];
-  else if (hue < 120) rgb = [x, c, 0];
-  else if (hue < 180) rgb = [0, c, x];
-  else if (hue < 240) rgb = [0, x, c];
-  else if (hue < 300) rgb = [x, 0, c];
-  else rgb = [c, 0, x];
+    let h = 0;
+    if (delta !== 0) {
+      if (max === r) h = ((g - b) / delta) % 6;
+      else if (max === g) h = (b - r) / delta + 2;
+      else h = (r - g) / delta + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
 
-  return {
-    r: (rgb[0] + m) * 255,
-    g: (rgb[1] + m) * 255,
-    b: (rgb[2] + m) * 255,
-  };
-}
+    return {
+      h,
+      s: max === 0 ? 0 : (delta / max) * 100,
+      v: (max / 255) * 100,
+    };
+  }
 
-function hexToHsl(hex) {
-  const rgb = hexToRgb(hex);
-  return rgb ? rgbToHsl(rgb) : null;
-}
+  function hsvToRgb({ h, s, v }) {
+    const hue = ((h % 360) + 360) % 360;
+    const sn = clamp(s, 0, 100) / 100;
+    const vn = clamp(v, 0, 100) / 100;
 
-function hslToHex(hsl) {
-  return rgbToHex(hslToRgb(hsl));
-}
+    const c = vn * sn;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = vn - c;
 
-function rotateHue(hsl, degrees) {
-  return { ...hsl, h: (((hsl.h + degrees) % 360) + 360) % 360 };
-}
+    let rgb;
+    if (hue < 60) rgb = [c, x, 0];
+    else if (hue < 120) rgb = [x, c, 0];
+    else if (hue < 180) rgb = [0, c, x];
+    else if (hue < 240) rgb = [0, x, c];
+    else if (hue < 300) rgb = [x, 0, c];
+    else rgb = [c, 0, x];
 
-/**
- * Build the four-colour palette from a base hex value.
- * @returns {null | {base, accent, complementary, contrast}} each entry {hex, hsl, role, label}
- */
-function buildPalette(hexInput) {
-  const baseHex = normalizeHex(hexInput);
-  if (!baseHex) return null;
+    return { r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 };
+  }
 
-  const base = hexToHsl(baseHex);
-  const accent = rotateHue(base, HUE_DIRECTION * HUE_STEP);
+  function hexToHsv(hex) {
+    const rgb = hexToRgb(hex);
+    return rgb ? rgbToHsv(rgb) : null;
+  }
 
-  const complementary = {
-    h: base.h,
-    s: clamp(base.s * SATURATION_FACTOR, 0, 100),
-    l: clamp(base.l * LIGHTNESS_FACTOR, 0, 100),
-  };
+  function hsvToHex(hsv) {
+    return rgbToHex(hsvToRgb(hsv));
+  }
 
-  const contrast = {
-    ...complementary,
-    l: clamp(complementary.l * CONTRAST_FACTOR, 0, 100),
-  };
+  function rotateHue(hsv, degrees) {
+    return { ...hsv, h: (((hsv.h + degrees) % 360) + 360) % 360 };
+  }
 
-  const entry = (role, label, hsl, note) => ({
-    role,
-    label,
-    note,
-    hsl,
-    hex: hslToHex(hsl),
-  });
+  /** Snap saturation and brightness to whole percents, leave hue alone. */
+  function snap(hsv) {
+    return { h: hsv.h, s: roundPercent(hsv.s), v: roundPercent(hsv.v) };
+  }
 
-  return {
-    base: entry('base', 'Podstawowy', base, 'kolor wejściowy'),
-    accent: entry(
-      'accent',
-      'Akcent',
-      accent,
-      "odcień −137,5° (przeciwnie do ruchu wskazówek zegara)"
-    ),
-    complementary: entry(
-      'complementary',
-      'Komplementarny',
-      complementary,
-      'nasycenie ×0,382, jasność ×1,81'
-    ),
-    contrast: entry('contrast', 'Kontrast', contrast, 'jasność komplementarnego ×0,382'),
-  };
-}
+  /**
+   * Build the four-colour palette from a base hex value.
+   * @returns {null | {base, accent, complementary, contrast}} each entry {hex, hsv, role, label, note}
+   */
+  function buildPalette(hexInput) {
+    const baseHex = normalizeHex(hexInput);
+    if (!baseHex) return null;
 
-function formatHsl({ h, s, l }) {
-  return `hsl(${Math.round(h)}, ${Math.round(s)}%, ${Math.round(l)}%)`;
-}
+    const base = hexToHsv(baseHex);
 
-/** Perceived luminance, used only to pick readable label text over a swatch. */
-function isLight(hex) {
-  const { r, g, b } = hexToRgb(hex);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
-}
+    const accent = snap({
+      h: base.h + HUE_DIRECTION * HUE_STEP,
+      s: base.s,
+      v: ACCENT_VALUE,
+    });
+
+    const complementary = snap({
+      h: base.h,
+      s: base.s * SATURATION_FACTOR,
+      v: COMPLEMENTARY_VALUE,
+    });
+
+    const contrast = snap({
+      h: base.h,
+      s: base.s,
+      v: base.v * CONTRAST_FACTOR,
+    });
+
+    const entry = (role, label, hsv, note, hex) => ({
+      role,
+      label,
+      note,
+      hsv,
+      hex: hex || hsvToHex(hsv),
+    });
+
+    return {
+      base: entry('base', 'Podstawowy', snap(base), 'kolor wejściowy', baseHex),
+      accent: entry(
+        'accent',
+        'Akcent',
+        accent,
+        'odcień −137,5° (przeciwnie do ruchu wskazówek zegara), jasność ' +
+          ACCENT_VALUE +
+          '%'
+      ),
+      complementary: entry(
+        'complementary',
+        'Komplementarny',
+        complementary,
+        'nasycenie ×0,382 (−61,8%), jasność ' + COMPLEMENTARY_VALUE + '%'
+      ),
+      contrast: entry(
+        'contrast',
+        'Kontrast',
+        contrast,
+        'odcień i nasycenie podstawowego, jasność ×0,382'
+      ),
+    };
+  }
+
+  function formatHsv({ h, s, v }) {
+    return 'HSB(' + Math.round(h) + '°, ' + Math.round(s) + '%, ' + Math.round(v) + '%)';
+  }
+
+  /** Perceived luminance, used only to pick readable label text over a swatch. */
+  function isLight(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+  }
 
   return {
     HUE_STEP,
-    SATURATION_FACTOR,
-    LIGHTNESS_FACTOR,
-    CONTRAST_FACTOR,
     HUE_DIRECTION,
+    SATURATION_FACTOR,
+    COMPLEMENTARY_VALUE,
+    ACCENT_VALUE,
+    CONTRAST_FACTOR,
     normalizeHex,
     hexToRgb,
     rgbToHex,
-    rgbToHsl,
-    hslToRgb,
-    hexToHsl,
-    hslToHex,
+    rgbToHsv,
+    hsvToRgb,
+    hexToHsv,
+    hsvToHex,
     rotateHue,
     buildPalette,
-    formatHsl,
+    formatHsv,
     isLight,
   };
 });
