@@ -284,6 +284,253 @@
     return palette;
   }
 
+  /* ---------------------------------------------------------------- WCAG --- */
+
+  /** Contrast ratio thresholds from WCAG 2.1, SC 1.4.3 / 1.4.6. */
+  const WCAG_AAA = 7;
+  const WCAG_AA = 4.5;
+  const WCAG_AA_LARGE = 3;
+  /** What counts as "good enough for text on a background". */
+  const TARGET_RATIO = WCAG_AA;
+
+  /** Every unordered pair of the four roles: 4 choose 2 = 6. */
+  const PAIRS = [
+    ['base', 'accent'],
+    ['base', 'complementary'],
+    ['base', 'contrast'],
+    ['accent', 'complementary'],
+    ['accent', 'contrast'],
+    ['complementary', 'contrast'],
+  ];
+
+  /** sRGB channel linearisation, WCAG 2.1 relative luminance definition. */
+  function channelLuminance(channel) {
+    const c = clamp(channel, 0, 255) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  function relativeLuminance(hex) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return null;
+    return (
+      0.2126 * channelLuminance(rgb.r) +
+      0.7152 * channelLuminance(rgb.g) +
+      0.0722 * channelLuminance(rgb.b)
+    );
+  }
+
+  /** WCAG contrast ratio, from 1 (identical) to 21 (black on white). */
+  function contrastRatio(hexA, hexB) {
+    const a = relativeLuminance(hexA);
+    const b = relativeLuminance(hexB);
+    if (a === null || b === null) return null;
+    const hi = Math.max(a, b);
+    const lo = Math.min(a, b);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /**
+   * Grade a ratio the way WCAG does. Compared against the raw ratio, not the
+   * rounded one shown in the interface, so 4,49 fails AA even though it
+   * displays as 4,5.
+   */
+  function wcagLevel(ratio) {
+    if (ratio >= WCAG_AAA) {
+      return { id: 'AAA', label: 'AAA', note: 'tekst każdej wielkości', ok: true };
+    }
+    if (ratio >= WCAG_AA) {
+      return { id: 'AA', label: 'AA', note: 'tekst każdej wielkości', ok: true };
+    }
+    if (ratio >= WCAG_AA_LARGE) {
+      return {
+        id: 'AA-large',
+        label: 'AA duże',
+        note: 'tylko tekst ≥ 18,5px pogrubiony lub ≥ 24px',
+        ok: false,
+      };
+    }
+    return { id: 'fail', label: 'za mało', note: 'nie nadaje się na tekst', ok: false };
+  }
+
+  /**
+   * Contrast of all six pairs, strongest first.
+   *
+   * `meetsTarget` is the test the suggestion hangs on: every one of the four
+   * colours needs at least one partner it can carry text against at the
+   * target ratio. Taking only the single strongest pair would be useless -
+   * the accent sits at 95% brightness and the contrast colour is dark, so
+   * that pair clears AA for practically every input.
+   *
+   * @returns {{pairs: Array, best: object, worst: object, byRole: object,
+   *            weakRoles: string[], meetsTarget: boolean, target: number}}
+   */
+  function analyzeContrast(palette) {
+    const pairs = PAIRS.map(([a, b]) => {
+      const ratio = contrastRatio(palette[a].hex, palette[b].hex);
+      return {
+        roles: [a, b],
+        label: palette[a].label + ' + ' + palette[b].label,
+        hex: [palette[a].hex, palette[b].hex],
+        ratio,
+        level: wcagLevel(ratio),
+      };
+    }).sort((x, y) => y.ratio - x.ratio);
+
+    pairs.forEach((pair, index) => {
+      pair.isBest = index === 0;
+    });
+
+    /** Strongest partner of each colour. */
+    const byRole = {};
+    ROLES.forEach((role) => {
+      byRole[role] = null;
+    });
+    pairs.forEach((pair) => {
+      pair.roles.forEach((role, index) => {
+        if (!byRole[role] || pair.ratio > byRole[role].ratio) {
+          byRole[role] = { partner: pair.roles[1 - index], ratio: pair.ratio, pair };
+        }
+      });
+    });
+
+    const weakRoles = ROLES.filter((role) => byRole[role].ratio < TARGET_RATIO);
+
+    return {
+      pairs,
+      best: pairs[0],
+      worst: pairs[pairs.length - 1],
+      byRole,
+      weakRoles,
+      meetsTarget: weakRoles.length === 0,
+      target: TARGET_RATIO,
+    };
+  }
+
+  /* --------------------------------------------------------- suggestion --- */
+
+  /** Shortest way round the wheel between two hues, in degrees. */
+  function hueDistance(a, b) {
+    const d = Math.abs(normalizeHue(a) - normalizeHue(b)) % 360;
+    return d > 180 ? 360 - d : d;
+  }
+
+  /**
+   * How far a candidate base colour sits from the original. Hue carries the
+   * identity of the colour, so it is penalised twice as hard as saturation
+   * and brightness.
+   */
+  function baseDistance(from, to) {
+    const dh = hueDistance(from.h, to.h) * 2;
+    const ds = to.s - from.s;
+    const dv = to.v - from.v;
+    return Math.sqrt(dh * dh + ds * ds + dv * dv);
+  }
+
+  /** Weakest "best partner" in a palette - the bottleneck of the analysis. */
+  function weakestRoleRatio(analysis) {
+    return ROLES.reduce(
+      (worst, role) => Math.min(worst, analysis.byRole[role].ratio),
+      Infinity
+    );
+  }
+
+  /**
+   * Nearest base colour whose palette passes the readability test.
+   *
+   * Walks a neighbourhood around the current base in HSB (hue +-12 deg,
+   * saturation +-30, brightness +-50) and returns the closest candidate where
+   * every colour has a partner at `target`. Returns null when the palette
+   * already passes, or when nothing in the neighbourhood does.
+   *
+   * @param {string} baseHex current base colour
+   * @param {{target?: number}} [options]
+   * @returns {null | {hex: string, hsv: object, weakest: number, best: object,
+   *                   distance: number, delta: {h: number, s: number, v: number}}}
+   */
+  /** The wide pass costs ~150 ms, and the interface asks on every keystroke. */
+  const suggestionCache = new Map();
+
+  function suggestBase(baseHex, options) {
+    const opts = options || {};
+    const target = typeof opts.target === 'number' ? opts.target : TARGET_RATIO;
+
+    const startHex = normalizeHex(baseHex);
+    if (!startHex) return null;
+
+    const cacheKey = startHex + '@' + target;
+    if (suggestionCache.has(cacheKey)) return suggestionCache.get(cacheKey);
+
+    const result = findBaseSuggestion(startHex, target);
+    if (suggestionCache.size > 500) suggestionCache.clear();
+    suggestionCache.set(cacheKey, result);
+    return result;
+  }
+
+  function findBaseSuggestion(startHex, target) {
+    const start = snap(hexToHsv(startHex));
+    const current = buildPalette(startHex, { role: 'base' });
+    if (current && weakestRoleRatio(analyzeContrast(current)) >= target) return null;
+
+    let best = null;
+
+    /* Close by first; only if nothing there works, look further out. */
+    const passes = [
+      { hue: 12, hueStep: 3, sat: 30, satStep: 5, val: 50, valStep: 2 },
+      { hue: 36, hueStep: 4, sat: 70, satStep: 5, val: 100, valStep: 2 },
+    ];
+
+    for (const pass of passes) {
+      for (let dh = -pass.hue; dh <= pass.hue; dh += pass.hueStep) {
+      for (let ds = -pass.sat; ds <= pass.sat; ds += pass.satStep) {
+        const s = start.s + ds;
+        if (s < 0 || s > 100) continue;
+        for (let dv = -pass.val; dv <= pass.val; dv += pass.valStep) {
+          const v = start.v + dv;
+          if (v < 0 || v > 100) continue;
+
+          const candidate = { h: normalizeHue(start.h + dh), s: s, v: v };
+          const hex = hsvToHex(candidate);
+          const palette = buildPalette(hex, { role: 'base' });
+          if (!palette) continue;
+
+          const analysis = analyzeContrast(palette);
+          const weakest = weakestRoleRatio(analysis);
+          if (weakest < target) continue;
+
+          const distance = baseDistance(start, candidate);
+          if (distance === 0) continue;
+          if (
+            !best ||
+            distance < best.distance - 1e-9 ||
+            (Math.abs(distance - best.distance) < 1e-9 && weakest > best.weakest)
+          ) {
+            best = {
+              hex: hex,
+              hsv: candidate,
+              weakest: weakest,
+              best: analysis.best,
+              distance: distance,
+              delta: {
+                h: Math.round(normalizeHue(candidate.h - start.h + 180) - 180),
+                s: Math.round(candidate.s - start.s),
+                v: Math.round(candidate.v - start.v),
+              },
+            };
+          }
+        }
+      }
+      }
+      if (best) break;
+    }
+
+    return best;
+  }
+
+  /** 4,53 — two decimals, Polish decimal comma. */
+  function formatRatio(ratio) {
+    return ratio.toFixed(2).replace('.', ',') + ':1';
+  }
+
   function formatHsv({ h, s, v }) {
     return 'HSB(' + Math.round(h) + '°, ' + Math.round(s) + '%, ' + Math.round(v) + '%)';
   }
@@ -306,6 +553,17 @@
     LABELS,
     TEXT_PAIR,
     NEEDS_BASE_VALUE,
+    WCAG_AAA,
+    WCAG_AA,
+    WCAG_AA_LARGE,
+    TARGET_RATIO,
+    PAIRS,
+    relativeLuminance,
+    contrastRatio,
+    wcagLevel,
+    analyzeContrast,
+    suggestBase,
+    formatRatio,
     normalizeHex,
     hexToRgb,
     rgbToHex,

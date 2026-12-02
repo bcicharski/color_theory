@@ -54,6 +54,28 @@
       </form>
 
       <section class="palette" id="palette" aria-live="polite"></section>
+
+      <section class="analysis" id="analysis" aria-live="polite">
+        <div class="analysis__head">
+          <h2 class="analysis__title">Kontrast par</h2>
+          <p class="analysis__verdict" id="verdict"></p>
+        </div>
+
+        <ol class="pairs" id="pairs"></ol>
+
+        <div class="suggestion" id="suggestion" hidden>
+          <div class="suggestion__text">
+            <h3 class="suggestion__title">Sugestia poprawy koloru podstawowego</h3>
+            <p class="suggestion__body" id="suggestionBody"></p>
+          </div>
+          <div class="suggestion__action">
+            <span class="suggestion__chip" id="suggestionChip"></span>
+            <button type="button" class="button" id="useSuggestion">
+              Użyj tego koloru
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <template id="swatchTemplate">
@@ -67,6 +89,15 @@
           <p class="swatch__hsl"></p>
         </div>
       </article>
+    </template>
+
+    <template id="pairTemplate">
+      <li class="pair">
+        <span class="pair__sample"><span class="pair__sample-text">Aa</span></span>
+        <span class="pair__label"></span>
+        <span class="pair__ratio"></span>
+        <span class="pair__badge"></span>
+      </li>
     </template>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
